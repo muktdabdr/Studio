@@ -1,0 +1,62 @@
+name: Build Studio APK Release
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract project (studio.zip or repo root)
+        run: |
+          rm -rf _src && mkdir _src
+          if [ -f studio.zip ]; then
+            unzip -q -o studio.zip -d _src
+          else
+            rsync -a --exclude=_src --exclude=.git ./ _src/
+          fi
+          PUB=$(find _src -name pubspec.yaml | head -n1)
+          [ -n "$PUB" ] || { echo "pubspec.yaml not found"; exit 1; }
+          echo "APP_DIR=$(dirname "$PUB")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android scaffold
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          mkdir -p /tmp/bak && cp -r lib pubspec.yaml /tmp/bak/
+          flutter create --platforms=android --org com.studio --project-name studio_app .
+          rm -rf lib pubspec.yaml
+          cp -r /tmp/bak/lib ./lib
+          cp /tmp/bak/pubspec.yaml ./pubspec.yaml
+          sed -i 's/android:label="[^"]*"/android:label="الاستوديو"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Build release APK
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          flutter pub get
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/Studio.apk"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: الاستوديو v1.0.${{ github.run_number }}
+          files: Studio.apk
+          generate_release_notes: true
