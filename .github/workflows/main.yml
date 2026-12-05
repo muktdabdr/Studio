@@ -46,11 +46,25 @@ jobs:
           cp /tmp/bak/pubspec.yaml ./pubspec.yaml
           sed -i 's/android:label="[^"]*"/android:label="الاستوديو"/' android/app/src/main/AndroidManifest.xml
 
+      - name: Force compileSdk 36 for all plugins
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/force-sdk.gradle <<'GRADLE'
+          allprojects {
+            afterEvaluate { p ->
+              def ext = p.extensions.findByName('android')
+              if (ext != null) {
+                ext.compileSdkVersion(36)
+              }
+            }
+          }
+          GRADLE
+
       - name: Build release APK
         working-directory: ${{ env.APP_DIR }}
         run: |
           flutter pub get
-          flutter build apk --release
+          flutter build apk --release --no-tree-shake-icons
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/Studio.apk"
 
       - name: Publish release
